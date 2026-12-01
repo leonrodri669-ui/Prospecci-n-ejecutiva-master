@@ -1,0 +1,8 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Evita mostrar elementos antes de que Alpine.js esté preparado */
+[x-cloak] {
+    display: none !important;
+}

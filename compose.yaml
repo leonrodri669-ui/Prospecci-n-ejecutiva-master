@@ -1,0 +1,122 @@
+services:
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: prospeccion_app
+    restart: unless-stopped
+
+    working_dir: /var/www/html
+
+    volumes:
+      - ./:/var/www/html
+      - vendor_data:/var/www/html/vendor
+
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "php -r '$$s=@fsockopen(\"127.0.0.1\",9000); exit($$s ? 0 : 1);'"
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+    networks:
+      - prospeccion
+
+
+  nginx:
+    image: nginx:1.27-alpine
+
+    container_name: prospeccion_nginx
+    restart: unless-stopped
+
+    ports:
+      - "8081:80"
+      - "8443:443"
+
+    volumes:
+      # Nginx solamente necesita servir los archivos públicos
+      - ./public:/var/www/html/public:ro
+
+      # Configuración de Nginx
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+
+      # Certificados SSL
+      - ./docker/nginx/certs:/etc/nginx/certs:ro
+
+    depends_on:
+      app:
+        condition: service_healthy
+
+    networks:
+      - prospeccion
+
+
+  mysql:
+    image: mysql:8.4
+
+    container_name: prospeccion_mysql
+    restart: unless-stopped
+
+    environment:
+      MYSQL_DATABASE: prospeccion_ejecutiva
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_USER: laravel
+      MYSQL_PASSWORD: laravel
+
+    ports:
+      - "3307:3306"
+
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "localhost",
+          "-proot"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - prospeccion
+
+
+  redis:
+    image: redis:7-alpine
+
+    container_name: prospeccion_redis
+    restart: unless-stopped
+
+    ports:
+      - "6380:6379"
+
+    networks:
+      - prospeccion
+
+
+networks:
+  prospeccion:
+    driver: bridge
+
+
+volumes:
+  mysql_data:
+  vendor_data:
